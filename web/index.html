@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Vision Pipeline Tuner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f4f7f9'/%3E%3Cpath d='M10 16h12v32H10zm16 0h12v32H26zm16 0h12v32H42z' fill='%23007c9f'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css?v=0.3.0">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" aria-label="Vision Pipeline Tuner">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div>
+        <strong>VISION PIPELINE</strong>
+        <span>MaixCAM Pro · 实时调参台</span>
+      </div>
+    </div>
+
+    <dl class="telemetry" aria-label="设备状态">
+      <div><dt>DEVICE</dt><dd><span id="connection-dot" class="status-dot"></span><span id="connection">连接中</span></dd></div>
+      <div><dt>CAMERA</dt><dd><span id="camera-fps">—</span> FPS</dd></div>
+      <div><dt>PIPELINE</dt><dd><span id="pipeline-fps">—</span> FPS</dd></div>
+      <div><dt>FRAME</dt><dd id="resolution">—</dd></div>
+      <div><dt>PROFILE</dt><dd id="profile-name">default</dd></div>
+    </dl>
+
+    <div class="transport" aria-label="流水线控制">
+      <button id="freeze-button" class="freeze-button" type="button" aria-pressed="false">
+        <span class="freeze-dot" aria-hidden="true"></span><span id="freeze-label">定格画面</span>
+      </button>
+      <button id="start-button" class="icon-button active" type="button" title="开始" aria-label="开始">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button id="pause-button" class="icon-button" type="button" title="暂停" aria-label="暂停">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+      </button>
+      <button id="step-button" class="icon-button" type="button" title="单帧" aria-label="单帧">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zm11 0h3v14h-3z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="visual-deck" aria-label="实时预览">
+      <div class="deck-head">
+        <div>
+          <span class="eyebrow">LIVE OPTICAL BENCH</span>
+          <h1>看见每一步，<em>再决定阈值。</em></h1>
+        </div>
+        <div class="view-switch" role="tablist" aria-label="主预览阶段">
+          <button class="view-tab active" data-view="processed" role="tab" aria-selected="true">当前阶段</button>
+          <button class="view-tab" data-view="result" role="tab" aria-selected="false">最终结果</button>
+        </div>
+      </div>
+
+      <section class="first-run-guide" aria-labelledby="guide-title">
+        <div class="guide-intro">
+          <span class="guide-kicker">第一次调参照着走</span>
+          <strong id="guide-title">先定格，再调阈值</strong>
+          <small>同一张图反复处理，才看得出阈值变化。</small>
+        </div>
+        <ol class="guide-steps" id="guide-steps">
+          <li data-step="1"><b>1</b><span>对准目标<small>先看右侧原图</small></span></li>
+          <li data-step="2" class="active"><b>2</b><span>定格画面<small>点上方黄色按钮</small></span></li>
+          <li data-step="3"><b>3</b><span>选择目标<small>二值 / Canny</small></span></li>
+          <li data-step="4"><b>4</b><span>粗调 MIN<small>去掉背景噪声</small></span></li>
+          <li data-step="5"><b>5</b><span>微调 MAX<small>保留目标轮廓</small></span></li>
+          <li data-step="6"><b>6</b><span>导出配置<small>保存当前结果</small></span></li>
+        </ol>
+        <div class="quick-modes" aria-label="快速选择调节目标">
+          <button type="button" data-mode="original">看原图</button>
+          <button type="button" data-mode="binary">调二值</button>
+          <button type="button" data-mode="canny">调 Canny</button>
+        </div>
+      </section>
+
+      <div class="preview-grid">
+        <figure class="preview-panel primary-preview">
+          <figcaption><span><b>01</b> 流水线输出</span><small id="frame-sequence">FRAME —</small></figcaption>
+          <div class="image-stage">
+            <img id="processed-preview" alt="MaixCAM 流水线处理预览">
+            <div class="frozen-badge" id="frozen-badge">画面已定格 · 调参只重算这一帧</div>
+            <div class="reticle" aria-hidden="true"><span></span></div>
+            <div id="preview-loading" class="preview-message">等待设备首帧</div>
+          </div>
+        </figure>
+
+        <figure class="preview-panel reference-preview">
+          <figcaption><span><b>00</b> 传感器原图</span><small>REFERENCE</small></figcaption>
+          <div class="image-stage">
+            <img id="original-preview" alt="MaixCAM 原始图像预览">
+            <div class="safe-area" aria-hidden="true"></div>
+          </div>
+        </figure>
+      </div>
+
+      <aside id="event-log" class="event-log" aria-live="polite">
+        <span class="log-level">SYSTEM</span>
+        <p id="log-message">正在读取设备参数 schema…</p>
+        <time id="log-time">—</time>
+      </aside>
+    </section>
+
+    <aside class="control-bay" aria-label="参数面板">
+      <header class="control-head">
+        <div>
+          <span class="eyebrow">PARAMETER REGISTRY</span>
+          <h2>流水线参数</h2>
+        </div>
+        <div class="history-actions">
+          <button id="undo-button" type="button" title="撤销" disabled>↶</button>
+          <button id="redo-button" type="button" title="重做" disabled>↷</button>
+        </div>
+      </header>
+
+      <div class="control-toolbar">
+        <label class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.1-5.4a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z"/></svg>
+          <input id="parameter-search" type="search" placeholder="搜索参数" autocomplete="off">
+        </label>
+        <button id="reset-button" class="text-button" type="button">恢复默认</button>
+      </div>
+
+      <section class="performance-presets" aria-label="性能档位">
+        <div class="performance-head"><span>运行性能</span><small>全部保持 320×240</small></div>
+        <div class="preset-buttons">
+          <button type="button" data-performance="quality">精度</button>
+          <button type="button" data-performance="balanced" class="recommended">平衡</button>
+          <button type="button" data-performance="fast">极速预览</button>
+        </div>
+        <p id="performance-note">平衡：直接处理 320×240，关闭高斯；速度明显提升，边缘可能更敏感。</p>
+      </section>
+
+      <details class="diagnostics-panel">
+        <summary>
+          <span><b>性能监控</b><small>查看每个处理步骤用了多久</small></span>
+          <strong><span id="total-time">—</span> ms</strong>
+        </summary>
+        <div id="metrics" class="metric-rail"></div>
+      </details>
+
+      <div id="parameter-groups" class="parameter-groups" aria-live="polite"></div>
+
+      <footer class="export-actions">
+        <a class="secondary-action" href="/api/export/config.py" download>生成 config.py</a>
+        <a class="primary-action" href="/api/export/profile.zip" download>
+          <span>导出 Profile ZIP</span><b>↓</b>
+        </a>
+      </footer>
+    </aside>
+  </main>
+
+  <template id="group-template">
+    <section class="parameter-group">
+      <button class="group-heading" type="button" aria-expanded="true">
+        <span class="group-name"></span><span class="group-count"></span><i></i>
+      </button>
+      <div class="group-controls"></div>
+    </section>
+  </template>
+  <script src="/app.js?v=0.3.0" defer></script>
+</body>
+</html>

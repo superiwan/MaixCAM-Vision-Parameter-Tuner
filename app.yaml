@@ -1,0 +1,12 @@
+id: vision_tuner
+name: Vision Pipeline Tuner
+name[zh]: 实时视觉流水线调参器
+version: 0.3.0
+author: superiwan
+desc: Tune a real MaixCAM Pro image pipeline from a browser.
+desc[zh]: 在浏览器中实时调节 MaixCAM Pro 图像流水线。
+files:
+  - device
+  - web
+  - profiles
+  - main.py
